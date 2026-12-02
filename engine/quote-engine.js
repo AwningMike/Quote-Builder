@@ -558,6 +558,16 @@ function takeoffTax(job){
 }
 const roundIn = v => Math.max(0, Math.round(+v||0));   // _tkSetFtIn: inches -> whole ft/in fields
 
+// ---- standing seam detection + spec (shared by the engine and the page's importTakeoff) ----
+function isStandingSeamType(t){ return ['standingseam','standing_seam','standing-seam','standing seam','ss'].includes(String(t||'').toLowerCase()); }
+function isStandingSeamText(c){ return /standing[\s-]*seam|lok-?seam/i.test(`${c.name||''} ${c.notes||''}`); }
+function standingSeamSpec(c){
+  const wIn = roundIn(c.widthIn), pIn = +c.projIn>0 ? roundIn(c.projIn) : 0, hIn = +c.heightIn>0 ? roundIn(c.heightIn) : 0;
+  const vIn = +c.valanceIn>0 ? roundIn(c.valanceIn) : 0;
+  return { qty: Math.max(1, parseInt(c.qty,10)||1), widthIn: wIn, widthStr: ftInLabel(wIn), projStr: ftInLabel(pIn), heightStr: ftInLabel(hIn),
+           ends: Math.max(0, parseInt(c.ends,10)||0), valanceIn: vIn };
+}
+
 function importTakeoff(data, opts){
   opts = opts || {};
   if(typeof data==='string'){
@@ -600,7 +610,22 @@ function importTakeoff(data, opts){
   let nextId = opts.startId || 1;
   data.canopies.forEach((c,idx)=>{
     const label = c.name||c.mark||`Canopy ${idx+1}`;
-    const type = String(c.type||'canopy').toLowerCase();
+    let type = String(c.type||'canopy').toLowerCase();
+    // Standing-seam awnings are NEVER priced as metal canopies (per Mike 12/2/26, Elizabeth Ave Self Storage).
+    // Explicit type, or a "canopy" line whose name/notes say standing seam, routes to the Standing Seam pricing.
+    const ssRouted = type==='canopy' && isStandingSeamText(c);
+    if(isStandingSeamType(type) || ssRouted){
+      if(!(+c.widthIn>0)){ skipped.push(`${label} — standing seam awning missing widthIn`); return; }
+      const ss = standingSeamSpec(c);
+      const fnm = [c.mark, c.name].filter(Boolean).join(' — ') || label;
+      const it = buildItem('standingSeam', ss, { id: nextId++, title: fnm + (c.sheet ? ` (${c.sheet})` : ''),
+        group: c.group ? `${c.group} — ${GROUP_SS}` : GROUP_SS,
+        takeoffNote: (c.notes || c.confidence) ? [c.confidence?`scale confidence: ${c.confidence}`:'', c.notes||''].filter(Boolean).join(' · ') : null }, opts);
+      items.push(it);
+      added.push(`${fnm} (standing seam)${c.qty>1?` ×${c.qty}`:''}`);
+      if(ssRouted) info.push(`${fnm}: marked type "canopy" but says standing seam — priced as Standing Seam, not as a canopy.`);
+      return;
+    }
     if(type==='fabric'){
       if(!(+c.widthIn>0)){ skipped.push(`${label} — fabric awning missing widthIn`); return; }
       const wIn = roundIn(c.widthIn), pIn = +c.projIn>0 ? roundIn(c.projIn) : 0, hIn = +c.heightIn>0 ? roundIn(c.heightIn) : 0;
@@ -1046,6 +1071,9 @@ exports.buildItem = buildItem;
 exports.deliveryCost = deliveryCost;
 exports.computeTotals = computeTotals;
 exports.importTakeoff = importTakeoff;
+exports.isStandingSeamType = isStandingSeamType;
+exports.isStandingSeamText = isStandingSeamText;
+exports.standingSeamSpec = standingSeamSpec;
 exports.extractTakeoffJSON = extractTakeoffJSON;
 exports.extractTakeoffAll = extractTakeoffAll;
 exports.takeoffTax = takeoffTax;

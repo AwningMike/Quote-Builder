@@ -5005,6 +5005,28 @@ function importTakeoff(data){
   data.canopies.forEach((c,idx)=>{
     const label=c.name||c.mark||`Canopy ${idx+1}`;
     const type=String(c.type||'canopy').toLowerCase();
+    // Standing-seam awnings are NEVER priced as metal canopies (per Mike 12/2/26, Elizabeth Ave Self Storage).
+    const ssRouted = type==='canopy' && QuoteEngine.isStandingSeamText(c);
+    if(QuoteEngine.isStandingSeamType(type) || ssRouted){
+      if(!(+c.widthIn>0)){ skipped.push(`${label} — standing seam awning missing widthIn`); return; }
+      const ss=QuoteEngine.standingSeamSpec(c);
+      activeTab='standingSeam'; buildTabs(); renderCalc();
+      _tkSetFtIn('ss-width', ss.widthIn);
+      if(+c.projIn>0) _tkSetFtIn('ss-proj', c.projIn);
+      if(+c.heightIn>0) _tkSetFtIn('ss-height', c.heightIn);
+      if(ss.valanceIn>0) _tkSetFtIn('ss-valance', ss.valanceIn);
+      _tkSet('ss-ends', ss.ends);
+      _tkSet('ss-qty', ss.qty);
+      const snm=[c.mark, c.name].filter(Boolean).join(' — ') || label;
+      _tkSet('ss-name', snm + (c.sheet ? ` (${c.sheet})` : ''));
+      _tkSet('ss-group', c.group ? `${c.group} — Standing Seam Awning - Fully welded construction` : 'Standing Seam Awning - Fully welded construction');
+      computeStandingSeam(); addStandingSeamToQuote();
+      const sit=quoteItems[quoteItems.length-1];
+      if(sit && (c.notes || c.confidence)) sit.takeoffNote=[c.confidence?`scale confidence: ${c.confidence}`:'', c.notes||''].filter(Boolean).join(' · ');
+      added.push(`${snm} (standing seam)${c.qty>1?` ×${c.qty}`:''}`);
+      if(ssRouted) info.push(`${snm}: marked type "canopy" but says standing seam — priced as Standing Seam, not as a canopy.`);
+      return;
+    }
     if(type==='fabric'){
       if(!(+c.widthIn>0)){ skipped.push(`${label} — fabric awning missing widthIn`); return; }
       activeTab='fabric'; buildTabs(); renderCalc();
