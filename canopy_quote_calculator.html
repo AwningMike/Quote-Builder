@@ -5079,6 +5079,11 @@ function importTakeoff(data){
     _tkSet('c-downspout', parseInt(c.downspouts,10)||0);
     _tkSet('c-posts', parseInt(c.posts,10)||0);
     if(['tierod','cchannel','topsupport'].includes(c.attach)) _tkSet('c-attach', c.attach);
+    // C-channel canopies get the full-perimeter C-channel priced, same as the quote service (#9).
+    // Chipotle canopies never get C-channel (Mike's rule): switch to tie-rod and say so.
+    const _chip = /chipotle/i.test([data.job&&data.job.projectName, data.job&&data.job.shipName].filter(Boolean).join(' '));
+    if(c.attach==='cchannel' && _chip){ _tkSet('c-attach','tierod'); info.push(`${label}: Chipotle — C-channel removed, priced tie-rod.`); }
+    _tkCheck('c-cchannel-perimeter', c.attach==='cchannel' && !_chip);
     if(+c.arms>=2 && +c.arms<=16) _tkSet('c-arms', String(parseInt(c.arms,10)));
     if(c.paint) _tkSet('c-paint', c.paint);
     if(['wood','masonry','metal'].includes(c.blocking)) _tkSet('c-blocking', c.blocking);
